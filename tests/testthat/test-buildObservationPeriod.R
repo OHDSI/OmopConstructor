@@ -490,3 +490,67 @@ test_that("dateRange from cdm_source", {
   dropCreatedTables(cdm = cdm)
 })
 
+test_that("leap day date of birth with censorAge", {
+  cdm <- omock::mockCdmFromTables(
+    tables = list(
+      person = dplyr::tibble(
+        person_id = c(1L, 2L),
+        gender_concept_id = 0L,
+        year_of_birth = c(1980L, 2000L),
+        month_of_birth = 2L,
+        day_of_birth = 29L,
+        race_concept_id = 0L,
+        ethnicity_concept_id = 0L
+      ),
+      visit_occurrence = dplyr::tibble(
+        visit_occurrence_id = c(1L, 2L),
+        person_id = c(1L, 2L),
+        visit_start_date = as.Date(c("1995-01-01", "2015-01-01")),
+        visit_end_date = as.Date(c("1995-01-10", "2015-01-10")),
+        visit_concept_id = 0L,
+        visit_type_concept_id = 0L
+      )
+    )
+  ) |>
+    copyCdm()
+
+  # default censorAge = 120L produces 2100-02-29 (non-leap year) for 1980-02-29
+  expect_no_error(
+    cdm <- buildObservationPeriod(
+      cdm = cdm,
+      collapseDays = Inf,
+      persistenceDays = Inf,
+      dateRange = as.Date(c("1900-01-01", "2020-01-01")),
+      recordsFrom = "visit_occurrence"
+    )
+  )
+  expect_identical(
+    cdm$observation_period |>
+      dplyr::collect() |>
+      dplyr::arrange(.data$person_id) |>
+      dplyr::pull("observation_period_end_date"),
+    as.Date(c("2020-01-01", "2020-01-01"))
+  )
+
+  # censorAge = 19L censors leap-day births in non-leap years (day prior to Feb 28)
+  expect_no_error(
+    cdm <- buildObservationPeriod(
+      cdm = cdm,
+      collapseDays = Inf,
+      persistenceDays = Inf,
+      dateRange = as.Date(c("1900-01-01", "2025-01-01")),
+      censorAge = 19L,
+      recordsFrom = "visit_occurrence"
+    )
+  )
+  expect_identical(
+    cdm$observation_period |>
+      dplyr::collect() |>
+      dplyr::arrange(.data$person_id) |>
+      dplyr::pull("observation_period_end_date"),
+    as.Date(c("1999-02-27", "2019-02-27"))
+  )
+
+  dropCreatedTables(cdm = cdm)
+})
+

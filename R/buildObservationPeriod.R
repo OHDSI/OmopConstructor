@@ -114,12 +114,20 @@ buildObservationPeriod <- function(cdm,
 
   # censor at censorAge
   if (!is.infinite(censorAge)) {
+    # SQL backends resolve leap-day arithmetic natively and reject extra `...` args in dbplyr
+    ageQuery <- if (inherits(x, "data.frame")) {
+      rlang::expr(as.Date(clock::add_days(
+        clock::add_years(.data$date_of_birth, .env$censorAge, invalid = "previous"), -1L
+      )))
+    } else {
+      rlang::expr(as.Date(clock::add_days(
+        clock::add_years(.data$date_of_birth, .env$censorAge), -1L
+      )))
+    }
     x <- x |>
       PatientProfiles::addDateOfBirthQuery(dateOfBirthName = "date_of_birth") |>
       dplyr::mutate(
-        age_date = as.Date(clock::add_days(
-          clock::add_years(.data$date_of_birth, .env$censorAge), -1L
-        )),
+        age_date = !!ageQuery,
         end_date = dplyr::if_else(
           .data$age_date <= .data$end_date, .data$age_date, .data$end_date
         )
